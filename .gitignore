@@ -18,3 +18,5 @@ client_secret_*.json
 CLAUDE.md
 
 google_test.txt
+!.env.example
+!.env.test

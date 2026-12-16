@@ -21,5 +21,20 @@ services:
     volumes:
       - crossly-auth-pgdata:/var/lib/postgresql/data
 
+  test-database:
+    image: postgres:19-alpine
+    profiles: ["tests"]
+    environment:
+      POSTGRES_PASSWORD: test
+    ports:
+      - "127.0.0.1:25101:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
 volumes:
   crossly-auth-pgdata:

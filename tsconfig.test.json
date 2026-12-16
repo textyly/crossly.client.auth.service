@@ -15,7 +15,8 @@
   },
   "include": [
     "tests/unit/**/*",
-    "tests/integration/**/*"
+    "tests/integration/**/*",
+    "tests/mocks/**/*"
   ],
   "exclude": [
     "node_modules",

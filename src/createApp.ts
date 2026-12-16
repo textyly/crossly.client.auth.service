@@ -1,45 +1,43 @@
-import express, { type Express, type Request, type Response } from 'express';
-import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import { AuthController } from './controllers/authController.js';
-import { AuthManager } from './managers/authManager.js';
-import type { IJwtSigner } from './signer/types.js';
-import type { IClientRepository } from './repository/types.js';
-import type { IOidcProvider } from './oidc/types.js';
-import type { AuthConfig } from './config.js';
+import type { AppSettings } from './types.js';
+import express, { type Express } from 'express';
+import { authPath } from './controllers/consts.js';
+import { SignInStore } from './signin/signInStore.js';
+import { handleErrors } from './errors/handleErrors.js';
+import type { IIdentityProvider } from './signin/types.js';
+import { SignInManager } from './managers/signInManager.js';
+import type { IAuthRepository } from './repository/types.js';
+import { preventCaching } from './security/preventCaching.js';
+import { SessionCookies } from './sessions/sessionCookies.js';
+import { SessionManager } from './managers/sessionManager.js';
+import { requireSameOrigin } from './security/requireSameOrigin.js';
+import { HealthController } from './controllers/healthController.js';
+import { SignInController } from './controllers/signInController.js';
+import { SessionController } from './controllers/sessionController.js';
 
-/** Collaborators the app is built from. Injected so tests can swap in fakes. */
-export interface AppDependencies {
-    signer: IJwtSigner;
-    clients: IClientRepository;
-    oidc: IOidcProvider;
-    config: AuthConfig;
-}
-
-/**
- * Builds the configured Express application (CORS w/ credentials, JSON + cookie
- * parsing, /health, and the auth routes) from its dependencies, WITHOUT binding
- * a port.
- *
- * The entry point (app.ts) and the integration tests share this factory so they
- * exercise the same wiring; only the injected collaborators differ (real
- * Postgres + Google at runtime; in-memory repo + fake provider in tests).
- */
-export function createApp({ signer, clients, oidc, config }: AppDependencies): Express {
+export function createApp(repository: IAuthRepository, settings: AppSettings, provider?: IIdentityProvider): Express {
     const app = express();
+    const { publicUrl } = settings;
 
-    // Credentialed CORS so the browser sends/receives the httpOnly session cookie.
-    app.use(cors({ origin: config.corsOrigin, credentials: true }));
-    app.use(express.json());
-    app.use(cookieParser(config.cookieSecret));
+    app.use(cookieParser());
+    app.use(authPath, preventCaching);
 
-    app.get('/health', (_req: Request, res: Response) => {
-        res.json({ status: 'ok' });
-    });
+    const healthController = new HealthController(repository);
+    app.use(healthController.router);
 
-    const manager = new AuthManager(signer, clients);
-    const controller = new AuthController(manager, oidc, config);
-    app.use('/api/v1/auth', controller.router);
+    const secure = publicUrl.protocol === 'https:';
+    const cookies = new SessionCookies(secure);
+    const sameOrigin = requireSameOrigin(publicUrl);
+
+    const sessionManager = new SessionManager(repository);
+    const sessionController = new SessionController(sessionManager, cookies, sameOrigin);
+    app.use(authPath, sessionController.router);
+
+    const signInManager = new SignInManager(repository);
+    const signIns = new SignInStore(repository, secure, authPath);
+    const signInController = new SignInController(signInManager, cookies, signIns, publicUrl, sameOrigin, provider);
+    app.use(authPath, signInController.router);
+    app.use(handleErrors);
 
     return app;
 }
