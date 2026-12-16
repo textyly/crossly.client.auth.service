@@ -41,6 +41,22 @@ describe('loadConfig', () => {
         expect(load).to.throw(`Missing environment variables: ${names}.`);
     });
 
+    it('names only what is missing', () => {
+        const env = { ...complete, CROSSLY_PUBLIC_URL: undefined };
+
+        const load = () => loadConfig(env);
+
+        expect(load).to.throw('Missing environment variables: CROSSLY_PUBLIC_URL.');
+    });
+
+    it('treats an empty value as missing', () => {
+        const env = { ...complete, DATABASE_URL: '' };
+
+        const load = () => loadConfig(env);
+
+        expect(load).to.throw('Missing environment variables: DATABASE_URL.');
+    });
+
     it('rejects a public address that is not a web address without a path', () => {
         const withPath = { ...complete, CROSSLY_PUBLIC_URL: 'https://crossly.test/app' };
         const notWeb = { ...complete, CROSSLY_PUBLIC_URL: 'ftp://crossly.test' };

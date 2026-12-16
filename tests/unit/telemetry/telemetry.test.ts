@@ -4,7 +4,7 @@ import * as consts from './consts.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { CollectorMock } from '../../mocks/collectorMock.js';
-import type { ReceivedLog, ReceivedSpan } from '../../mocks/types.js';
+import type { ReceivedLog, ReceivedMetric, ReceivedSpan } from '../../mocks/types.js';
 
 const run = promisify(execFile);
 
@@ -21,6 +21,8 @@ describe('telemetry', () => {
         const names = incoming.map(nameOf);
         expect(names).to.deep.equal([`GET ${consts.tracedRoute}`]);
         expect(line?.traceId).to.equal(incoming[0].traceId);
+        const measured = collector.metrics.map(nameOf);
+        expect(measured).to.include(consts.runtimeMetric);
     });
 
     it('never records the one-time code or state of an incoming sign-in', async () => {
@@ -82,7 +84,7 @@ function isIncoming(span: ReceivedSpan): boolean {
     return span.kind === consts.incomingSpanKind;
 }
 
-function nameOf(recorded: ReceivedSpan): string {
+function nameOf(recorded: ReceivedSpan | ReceivedMetric): string {
     return recorded.name;
 }
 

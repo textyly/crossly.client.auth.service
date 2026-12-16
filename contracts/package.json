@@ -35,8 +35,7 @@
     "crossly",
     "textyly",
     "contracts",
-    "auth",
-    "jwt"
+    "auth"
   ],
   "author": "textyly community",
   "license": "Apache-2.0",
