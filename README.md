@@ -62,7 +62,7 @@ How settings are read, and every place that supplies them, is in [`src/config/`]
 | [`deploy/`](deploy/README.md) | how it is deployed to Kubernetes |
 | [`.github/workflows/`](.github/workflows/README.md) | what CI checks and publishes |
 
-To change something, read [CONTRIBUTING.md](CONTRIBUTING.md). What is still to be done is in [PLAN.md](PLAN.md).
+To change something, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

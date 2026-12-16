@@ -19,7 +19,7 @@ To compile everything without running it, see "Build it first" in [`../README.md
 
 ## Integration tests
 
-`npm run test:integration` starts the `test-database` from [`../compose.yaml`](../compose.yaml) and reads its address from `.env.test`. The database keeps nothing: every test creates its own and drops it afterwards.
+`npm run test:integration` starts the `test-database` from [`../compose.yaml`](../compose.yaml) and reads its address from `.env.test`. CI does the same. The database keeps nothing: every test creates its own and drops it afterwards.
 
 To use another Postgres server, set `TEST_DATABASE_URL`. Its user must be allowed to create databases. A value in your shell wins over `.env.test`.
 

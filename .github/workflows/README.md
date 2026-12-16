@@ -11,5 +11,5 @@
 - **Do not rename the jobs `test`, `image` and `contracts`.** `main` requires checks with these names, so a renamed one blocks every merge.
 - **Do not rename `publish-contracts.yml`.** npm accepts publishing only from that file name, so there is no token to store.
 - Actions are pinned to a commit, with the version in a label beside it.
-- The Postgres image is pinned by digest in `ci.yml` (twice) and `publish-contracts.yml`. Change them together.
+- The tests start what they need from `compose.yaml`. The smoke test in `ci.yml` pins its Postgres image by digest.
 - The scan fails on a high or critical vulnerability that already has a fix. Update the dependency or the base image; do not switch the scan off.

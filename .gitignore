@@ -13,7 +13,5 @@
 .env.*
 client_secret_*.json
 *.apps.googleusercontent.com.json
-
-google_test.txt
 !.env.example
 !.env.test

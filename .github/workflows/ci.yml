@@ -21,20 +21,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
-        env:
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,8 +32,9 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: docker compose up -d --wait test-database
       - run: npm run compile:tests
-      - run: npx mocha 'dist-tests/tests/**/*.test.js'
+      - run: node --env-file=.env.test node_modules/mocha/bin/mocha.js 'dist-tests/tests/**/*.test.js'
 
   image:
     needs: test
