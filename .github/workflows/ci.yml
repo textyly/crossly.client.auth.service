@@ -1,0 +1,197 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/textyly/crossly-auth
+  MANIFESTS: ghcr.io/textyly/crossly-auth-manifests
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+      - run: npm run compile:tests
+      - run: npx mocha 'dist-tests/tests/**/*.test.js'
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Work out the image tag
+        id: meta
+        run: echo "tag=main-${GITHUB_SHA::7}-$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image for a smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: crossly-auth:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the image
+        run: |
+          if docker run --rm crossly-auth:smoke; then
+            echo "the image started without its settings"
+            exit 1
+          fi
+
+          docker network create smoke
+          docker run -d --name postgres --network smoke \
+            -e POSTGRES_USER=auth -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=auth \
+            postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+
+          start() {
+            docker run -d --name "$1" --network smoke --restart on-failure -p "$2:8080" --read-only \
+              --env-file deploy/config.env \
+              -e DATABASE_URL=postgres://auth:smoke@postgres:5432/auth \
+              crossly-auth:smoke
+          }
+          start one 8081
+          start two 8082
+
+          for port in 8081 8082; do
+            for _ in $(seq 1 60); do curl -fsS -o /dev/null "http://localhost:$port/health" && break; sleep 1; done
+            curl -fsS "http://localhost:$port/health" | grep -q '"status":"ok"'
+            curl -fsS "http://localhost:$port/ready" | grep -q '"status":"ready"'
+          done
+
+          applied=$(docker exec postgres psql -U auth -d auth -tAc 'select count(*) from schema_migrations')
+          test "$applied" = "$(find migrations -name '*.sql' | wc -l)"
+
+          one=http://localhost:8081/api/v1/auth
+          two=http://localhost:8082/api/v1/auth
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          cookies=$(mktemp)
+
+          guest=$(curl -fsS -c "$cookies" -X POST "$one/session")
+          echo "$guest" | grep -q '"guest":true'
+          test "$(curl -fsS -b "$cookies" "$two/validate")" = "$guest"
+          test "$(curl -fsS -b "$cookies" -c "$cookies" -X POST "$two/session")" = "$guest"
+          test "$(status "$two/validate")" = 401
+          test "$(status "$one/login/google")" = 503
+          test "$(status -X POST -H 'Origin: https://evil.example' "$one/session")" = 403
+          test "$(status -X POST -H 'Origin: http://crossly.localhost' "$one/session")" = 201
+          test "$(docker exec one id -u)" != 0
+
+          ready() { status http://localhost:8081/ready; }
+          restarts=$(docker inspect -f '{{.RestartCount}}' one)
+          docker stop postgres
+          for _ in $(seq 1 20); do test "$(ready)" = 503 && break; sleep 1; done
+          test "$(ready)" = 503
+          test "$(status -b "$cookies" "$one/validate")" = 503
+          docker start postgres
+          for _ in $(seq 1 60); do test "$(ready)" = 200 && break; sleep 1; done
+          test "$(curl -fsS -b "$cookies" "$one/validate")" = "$guest"
+          test "$(docker inspect -f '{{.RestartCount}}' one)" = "$restarts"
+
+          docker stop one
+          test "$(docker inspect -f '{{.State.ExitCode}}' one)" = 0
+          docker logs one | grep -q 'shutting down'
+
+          docker rm -f one two postgres
+
+      - name: Scan the image for known vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: crossly-auth:smoke
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table
+
+      - name: Check that the manifests render
+        run: kubectl kustomize deploy > /dev/null
+
+      - uses: fluxcd/flux2/action@3fa784edd773d56630bb9f62645e08f70c2cff0a # v2.10.0
+        with:
+          version: 2.10.0
+
+      - name: Check that the manifests package
+        run: flux build artifact --path deploy --output "$RUNNER_TEMP/manifests.tgz"
+
+      - name: Log in to the container registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build for amd64 and arm64 and push
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE }}:main
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=The Crossly client authentication service
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha
+
+      - name: Publish the manifests with the new image tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          sed -i "s|newTag: .*|newTag: ${TAG}|" deploy/kustomization.yaml
+          grep -q "newTag: ${TAG}" deploy/kustomization.yaml
+          flux push artifact "oci://${MANIFESTS}:${TAG}" --path=deploy --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_REF_NAME}@sha1:${GITHUB_SHA}"
+          flux tag artifact "oci://${MANIFESTS}:${TAG}" --tag main
+
+      - name: Summary
+        if: github.event_name == 'push'
+        run: echo "Published \`${IMAGE}:${{ steps.meta.outputs.tag }}\` and \`${MANIFESTS}:${{ steps.meta.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
