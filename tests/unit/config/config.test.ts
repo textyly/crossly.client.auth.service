@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { settingNames } from '../../../src/config/consts.js';
 import { loadConfig } from '../../../src/config/loadConfig.js';
 import type { Environment } from '../../../src/config/types.js';
-import { envExamplePath, librarySettingPrefix, optionalSettings } from './consts.js';
+import { configEnvPath, envExamplePath, librarySettingPrefix, optionalSettings } from './consts.js';
 
 describe('loadConfig', () => {
     const complete = settingsIn(envExamplePath);
@@ -67,6 +67,16 @@ describe('setting names', () => {
         const read = [...settingNames, ...optionalSettings].sort();
 
         expect(listed).to.deep.equal(read);
+    });
+
+    it('deploy/config.env lacks only the database address', () => {
+        const production = settingsIn(configEnvPath);
+        const env = { ...production, DATABASE_URL: 'postgres://app:pw@db:5432/auth' };
+
+        const load = () => loadConfig(env);
+
+        expect(load).not.to.throw();
+        expect(Object.keys(production).filter(isOwnSetting)).not.to.include('DATABASE_URL');
     });
 });
 

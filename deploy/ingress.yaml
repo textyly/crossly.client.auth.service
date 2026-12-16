@@ -1,0 +1,55 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: crossly-auth
+  labels:
+    app.kubernetes.io/name: crossly-auth
+    app.kubernetes.io/component: auth
+    app.kubernetes.io/part-of: crossly
+spec:
+  rules:
+    - host: crossly.localhost
+      http:
+        paths:
+          - path: /api/v1/auth/session
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
+          - path: /api/v1/auth/me
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
+          - path: /api/v1/auth/logout
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
+          - path: /api/v1/auth/login/google
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
+          - path: /api/v1/auth/callback/google
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
+          - path: /api/v1/auth/login/confirm
+            pathType: Exact
+            backend:
+              service:
+                name: crossly-auth
+                port:
+                  name: http
