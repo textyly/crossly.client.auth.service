@@ -2,6 +2,8 @@ import type { Config } from '../../../src/config/types.js';
 
 export const envExamplePath = '.env.example';
 
+export const configEnvPath = 'deploy/config.env';
+
 export const librarySettingPrefix = 'OTEL_';
 
 export const optionalSettings = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
