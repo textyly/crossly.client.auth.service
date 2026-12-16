@@ -1,0 +1,36 @@
+name: crossly-auth
+
+services:
+  auth-database:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth
+      POSTGRES_DB: auth
+    ports:
+      - "127.0.0.1:25001:5432"
+    volumes:
+      - auth-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "auth"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  test-database:
+    image: postgres:19-alpine
+    profiles: ["tests"]
+    environment:
+      POSTGRES_PASSWORD: test
+    ports:
+      - "127.0.0.1:25101:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  auth-data:
