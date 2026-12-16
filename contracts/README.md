@@ -1,28 +1,27 @@
 # @textyly/crossly-client-auth-contracts
 
-Shared TypeScript contracts (types / DTOs) for the Crossly **Client Auth** service.
+The TypeScript types of what the Crossly Auth API answers, so that the service and its clients agree on them. Apache-2.0.
 
-These types describe the auth tokens and responses exchanged over the service's HTTP API and are
-meant to be consumed by any TypeScript/JavaScript client — for example [`crossly.ui`](https://github.com/textyly) —
-and by other services that validate Crossly access tokens.
-
-## Install
+## Use
 
 ```bash
 npm install @textyly/crossly-client-auth-contracts
 ```
 
-## Usage
-
 ```ts
-import type {
-    AccessTokenClaims,
-    GuestSessionResponse,
-} from '@textyly/crossly-client-auth-contracts';
+import type { MeResponse, SessionResponse } from '@textyly/crossly-client-auth-contracts';
 ```
 
-The package ships only type declarations and has no runtime or server dependencies.
+The package is only types. It adds nothing at runtime.
 
-## License
+## Change
 
-Apache-2.0 — part of the [textyly / crossly](https://github.com/textyly) open-source project.
+1. Edit `src/index.ts`.
+2. Raise the version in `package.json` in the same pull request.
+
+Merging publishes it. Do not publish by hand. Source and API: [crossly.client.auth.service](https://github.com/textyly/crossly.client.auth.service).
+
+## Rules for this folder
+
+- Only what a client needs: no identifiers the service already knows, and one type per thing.
+- No runtime code and no dependencies.

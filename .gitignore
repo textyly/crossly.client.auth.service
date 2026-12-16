@@ -14,9 +14,6 @@
 client_secret_*.json
 *.apps.googleusercontent.com.json
 
-# Claude context files
-CLAUDE.md
-
 google_test.txt
 !.env.example
 !.env.test
