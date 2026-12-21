@@ -41,21 +41,26 @@ describe('auth with a real database', () => {
 
     it('takes a guest to an account, a second device and out again', async () => {
         const laptop = request.agent(app);
-        const owner = await laptop.post('/api/v1/auth/session');
+        await laptop.post('/api/v1/auth/session');
         await signIn(laptop, 'maria');
+        const owner = await laptop.get('/api/v1/auth/validate');
         const phone = request.agent(app);
-        const guest = await phone.post('/api/v1/auth/session');
+        await phone.post('/api/v1/auth/session');
+        const guest = await phone.get('/api/v1/auth/validate');
 
         const location = await signIn(phone, 'maria');
         const confirmed = await phone.post('/api/v1/auth/login/confirm');
+        const switched = await phone.get('/api/v1/auth/validate');
         await phone.post('/api/v1/auth/logout');
         const after = await phone.post('/api/v1/auth/session');
+        const next = await phone.get('/api/v1/auth/validate');
         const still = await laptop.get('/api/v1/auth/validate');
 
         expect(location).to.equal(`${publicUrl.href}?signIn=confirm`);
-        expect(confirmed.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
+        expect(confirmed.body).to.deep.equal({ guest: false });
+        expect(switched.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
         expect(after.status).to.equal(201);
-        expect(after.body.clientId).not.to.equal(guest.body.clientId);
+        expect(next.body.clientId).not.to.equal(guest.body.clientId);
         expect(still.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
     });
 });

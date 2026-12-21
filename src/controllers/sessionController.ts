@@ -3,7 +3,7 @@ import type { Session } from '../repository/types.js';
 import type { ISessionManager } from '../managers/types.js';
 import type { SessionCookies } from '../sessions/sessionCookies.js';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
-import type { MeResponse, SessionResponse } from '@textyly/crossly-client-auth-contracts';
+import type { MeResponse, SessionResponse, ValidateResponse } from '@textyly/crossly-client-auth-contracts';
 
 export class SessionController {
     public readonly router: Router = Router();
@@ -33,7 +33,7 @@ export class SessionController {
         const issued = await this.manager.createGuest();
         this.cookies.write(res, issued.sessionId, issued.expiresAt);
 
-        const answer: SessionResponse = { clientId: issued.clientId, guest: true };
+        const answer: SessionResponse = { guest: true };
         res.status(201).json(answer);
     }
 
@@ -53,7 +53,8 @@ export class SessionController {
             return;
         }
 
-        const answer = this.summary(session);
+        const summary = this.summary(session);
+        const answer: ValidateResponse = { ...summary, clientId: session.clientId };
         res.json(answer);
     }
 
@@ -84,6 +85,6 @@ export class SessionController {
     }
 
     private summary(session: Session): SessionResponse {
-        return { clientId: session.clientId, guest: session.guest };
+        return { guest: session.guest };
     }
 }

@@ -7,8 +7,8 @@ Where each path is mounted is in [`../createApp.ts`](../createApp.ts); the contr
 | Request | Success | What it does |
 |---|---|---|
 | `POST /api/v1/auth/session` | 200, or 201 for a new guest | extends your session, or makes you a guest |
-| `GET /api/v1/auth/me` | 200 | client ID, guest or not, and the email of an account |
-| `GET /api/v1/auth/validate` | 200 | tells another service whose session this is; not routed from outside |
+| `GET /api/v1/auth/me` | 200 | guest or not, and the email of an account |
+| `GET /api/v1/auth/validate` | 200 | tells another service whose session this is, the only answer with the client ID; not routed from outside |
 | `POST /api/v1/auth/logout` | 204 | ends an account's session; a guest keeps theirs |
 
 ## Sign-in: `signInController.ts`
