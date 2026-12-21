@@ -91,7 +91,7 @@ export class SignInController {
         }
         this.cookies.write(res, result.session.sessionId, result.session.expiresAt);
 
-        const answer: SessionResponse = { clientId: result.session.clientId, guest: false };
+        const answer: SessionResponse = { guest: false };
         res.json(answer);
     }
 

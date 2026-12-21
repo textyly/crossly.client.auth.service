@@ -7,6 +7,7 @@ import { healthAnswers } from '../../../src/controllers/consts.js';
 import { authPath, pendingCookie, sessionCookie } from './consts.js';
 import { AuthRepositoryMock } from '../../mocks/authRepositoryMock.js';
 import { IdentityProviderMock } from '../../mocks/identityProviderMock.js';
+import type { ValidateResponse } from '@textyly/crossly-client-auth-contracts';
 import { StorageUnavailable } from '../../../src/errors/storageUnavailable.js';
 
 type Agent = ReturnType<typeof request.agent>;
@@ -31,6 +32,12 @@ describe('auth API', () => {
 
     function visit(browser: Agent) {
         return browser.post(`${authPath}/session`);
+    }
+
+    async function sessionOf(browser: Agent): Promise<ValidateResponse> {
+        const answer = await browser.get(`${authPath}/validate`);
+
+        return answer.body;
     }
 
     async function signIn(browser: Agent, subject: string): Promise<string> {
@@ -73,18 +80,20 @@ describe('auth API', () => {
 
         const cookie = (response.headers['set-cookie'] as unknown as string[])[0];
         expect(response.status).to.equal(201);
-        expect(response.body.guest).to.equal(true);
+        expect(response.body).to.deep.equal({ guest: true });
         expect(cookie).to.include('HttpOnly').and.include('SameSite=Lax').and.include('Path=/');
     });
 
     it('gives the same guest back on the next visit', async () => {
         const browser = request.agent(app);
-        const first = await visit(browser);
+        await visit(browser);
+        const first = await sessionOf(browser);
 
         const second = await visit(browser);
 
+        const same = await sessionOf(browser);
         expect(second.status).to.equal(200);
-        expect(second.body).to.deep.equal(first.body);
+        expect(same).to.deep.equal(first);
     });
 
     it('makes a new guest for a session it does not know', async () => {
@@ -96,11 +105,12 @@ describe('auth API', () => {
 
     it('tells services whose session it is', async () => {
         const browser = request.agent(app);
-        const guest = await visit(browser);
+        await visit(browser);
 
-        const answer = await browser.get(`${authPath}/validate`);
+        const answer = await sessionOf(browser);
 
-        expect(answer.body).to.deep.equal(guest.body);
+        expect(answer.guest).to.equal(true);
+        expect(answer.clientId).to.be.a('string');
     });
 
     it('answers 401 without a session or with an unknown one', async () => {
@@ -131,31 +141,38 @@ describe('auth API', () => {
 
     it('keeps the client id when a guest signs in for the first time', async () => {
         const browser = request.agent(app);
-        const guest = await visit(browser);
+        await visit(browser);
+        const guest = await sessionOf(browser);
 
         const location = await signIn(browser, 'maria');
 
+        const account = await sessionOf(browser);
         const me = await browser.get(`${authPath}/me`);
-        const expected = { clientId: guest.body.clientId, guest: false, email: 'maria@example.test' };
+        const expected = { guest: false, email: 'maria@example.test' };
         expect(location).to.equal(outcome('ok'));
         expect(me.body).to.deep.equal(expected);
+        expect(account.clientId).to.equal(guest.clientId);
     });
 
     it('asks before switching to an existing account, then switches', async () => {
         const laptop = request.agent(app);
-        const owner = await visit(laptop);
+        await visit(laptop);
         await signIn(laptop, 'maria');
+        const owner = await sessionOf(laptop);
         const phone = request.agent(app);
-        const guest = await visit(phone);
+        await visit(phone);
+        const guest = await sessionOf(phone);
 
         const location = await signIn(phone, 'maria');
-        const before = await phone.get(`${authPath}/validate`);
+        const before = await sessionOf(phone);
         const confirmed = await phone.post(`${authPath}/login/confirm`);
+        const after = await sessionOf(phone);
         const again = await phone.post(`${authPath}/login/confirm`);
 
         expect(location).to.equal(outcome('confirm'));
-        expect(before.body).to.deep.equal(guest.body);
-        expect(confirmed.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
+        expect(before).to.deep.equal(guest);
+        expect(confirmed.body).to.deep.equal({ guest: false });
+        expect(after).to.deep.equal({ clientId: owner.clientId, guest: false });
         expect(again.status).to.equal(409);
     });
 
@@ -231,29 +248,33 @@ describe('auth API', () => {
 
     it('ends the session on the server when an account signs out', async () => {
         const browser = request.agent(app);
-        const start = await visit(browser);
+        await visit(browser);
+        const start = await sessionOf(browser);
         const location = await signIn(browser, 'maria');
         const signedIn = await browser.post(`${authPath}/session`);
 
         const logout = await browser.post(`${authPath}/logout`);
         const after = await visit(browser);
+        const next = await sessionOf(browser);
 
         expect(location).to.equal(outcome('ok'));
         expect(signedIn.body.guest).to.equal(false);
         expect(logout.status).to.equal(204);
         expect(after.status).to.equal(201);
-        expect(after.body.clientId).not.to.equal(start.body.clientId);
+        expect(next.clientId).not.to.equal(start.clientId);
         expect(repository.sessions.size).to.equal(1);
     });
 
     it('keeps a guest who signs out', async () => {
         const browser = request.agent(app);
-        const guest = await visit(browser);
+        await visit(browser);
+        const guest = await sessionOf(browser);
 
         await browser.post(`${authPath}/logout`);
 
-        const after = await visit(browser);
-        expect(after.body).to.deep.equal(guest.body);
+        await visit(browser);
+        const after = await sessionOf(browser);
+        expect(after).to.deep.equal(guest);
     });
 
     it('answers 503 when the database cannot be used', async () => {

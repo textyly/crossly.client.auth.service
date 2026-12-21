@@ -100,8 +100,9 @@ jobs:
 
           guest=$(curl -fsS -c "$cookies" -X POST "$one/session")
           echo "$guest" | grep -q '"guest":true'
-          test "$(curl -fsS -b "$cookies" "$two/validate")" = "$guest"
-          test "$(curl -fsS -b "$cookies" -c "$cookies" -X POST "$two/session")" = "$guest"
+          owner=$(curl -fsS -b "$cookies" "$two/validate")
+          echo "$owner" | grep -q '"clientId":"'
+          test "$(status -b "$cookies" -c "$cookies" -X POST "$two/session")" = 200
           test "$(status "$two/validate")" = 401
           test "$(status "$one/login/google")" = 503
           test "$(status -X POST -H 'Origin: https://evil.example' "$one/session")" = 403
@@ -116,7 +117,7 @@ jobs:
           test "$(status -b "$cookies" "$one/validate")" = 503
           docker start postgres
           for _ in $(seq 1 60); do test "$(ready)" = 200 && break; sleep 1; done
-          test "$(curl -fsS -b "$cookies" "$one/validate")" = "$guest"
+          test "$(curl -fsS -b "$cookies" "$one/validate")" = "$owner"
           test "$(docker inspect -f '{{.RestartCount}}' one)" = "$restarts"
 
           docker stop one
