@@ -1,12 +1,13 @@
 import * as consts from './consts.js';
 import { randomBytes } from 'node:crypto';
+import { googleProviderName } from '../signin/consts.js';
 import type { IPublicAccountController } from './types.js';
 import type { IIdentityProvider } from '../signin/types.js';
 import type { SignInStore } from '../signin/signInStore.js';
 import type { SessionCookies } from '../sessions/sessionCookies.js';
 import type { ISessionManager, ISignInManager } from '../managers/types.js';
-import type { SessionResponse } from '@textyly/crossly-client-auth-contracts';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
+import type { AccountResponse, AccountType } from '@textyly/crossly-client-auth-contracts';
 
 export class AccountController implements IPublicAccountController {
     public readonly router: Router = Router();
@@ -109,9 +110,19 @@ export class AccountController implements IPublicAccountController {
         }
     }
 
-    private toResponse(session: { provider?: string; email?: string }): SessionResponse {
-        const account = session.provider ?? 'guest';
+    private toResponse(session: { provider?: string; email?: string }): AccountResponse {
+        const account = this.toAccountType(session.provider);
         return { account, email: session.email };
+    }
+
+    private toAccountType(provider?: string): AccountType {
+        if (!provider) {
+            return 'guest';
+        } else if (provider === googleProviderName) {
+            return 'google';
+        } else {
+            throw new Error(`there is no account kind for the provider ${provider}`);
+        }
     }
 
     private returnToSite(res: Response, outcome: string): void {

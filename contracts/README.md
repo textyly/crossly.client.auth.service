@@ -9,7 +9,7 @@ npm install @textyly/crossly-client-auth-contracts
 ```
 
 ```ts
-import type { SessionResponse } from '@textyly/crossly-client-auth-contracts';
+import type { AccountResponse } from '@textyly/crossly-client-auth-contracts';
 ```
 
 The package is only types. It adds nothing at runtime.
@@ -18,8 +18,10 @@ The package is only types. It adds nothing at runtime.
 
 | Type | Answered by | Who reads it |
 |---|---|---|
-| `SessionResponse` | `POST /login`, `GET /me` | the editor: which account this browser is using |
-| `AccountResponse` | `GET /account` | the other services, which keep their data by client ID. It never goes to a browser |
+| `AccountResponse` | `POST /login`, `GET /me` | the editor: which account this browser is using |
+| `ClientResponse` | `GET /client` | the other services, which keep their data by client ID. It never goes to a browser |
+
+The `account` field of an `AccountResponse` is an `AccountType`: `guest`, or the name of an external provider. A new provider adds its name there.
 
 ## Change
 

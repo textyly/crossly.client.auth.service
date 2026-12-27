@@ -1,8 +1,10 @@
-export interface SessionResponse {
-    account: string;
+export type AccountType = 'guest' | 'google';
+
+export interface AccountResponse {
+    account: AccountType;
     email?: string;
 }
 
-export interface AccountResponse {
+export interface ClientResponse {
     clientId: string;
 }

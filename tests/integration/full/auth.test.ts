@@ -43,17 +43,17 @@ describe('auth with a real database', () => {
         const laptop = request.agent(app);
         await laptop.post('/api/v1/auth/login');
         await signIn(laptop, 'maria');
-        const owner = await laptop.get('/api/v1/auth/account');
+        const owner = await laptop.get('/api/v1/auth/client');
         const phone = request.agent(app);
         await phone.post('/api/v1/auth/login');
-        const guest = await phone.get('/api/v1/auth/account');
+        const guest = await phone.get('/api/v1/auth/client');
 
         const location = await signIn(phone, 'maria');
-        const switched = await phone.get('/api/v1/auth/account');
+        const switched = await phone.get('/api/v1/auth/client');
         await phone.post('/api/v1/auth/logout');
         const after = await phone.post('/api/v1/auth/login');
-        const next = await phone.get('/api/v1/auth/account');
-        const still = await laptop.get('/api/v1/auth/account');
+        const next = await phone.get('/api/v1/auth/client');
+        const still = await laptop.get('/api/v1/auth/client');
 
         expect(location).to.equal(`${publicUrl.href}?signIn=ok`);
         expect(switched.body).to.deep.equal({ clientId: owner.body.clientId });

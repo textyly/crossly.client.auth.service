@@ -3,10 +3,11 @@ import request from 'supertest';
 import { createApp } from '../../../src/createApp.js';
 import { authPath, sessionCookie } from './consts.js';
 import { ConsoleMock } from '../../mocks/consoleMock.js';
+import { errorAnswers } from '../../../src/errors/consts.js';
 import { dayMs, foreignOrigin, publicUrl } from '../../consts.js';
 import { AuthRepositoryMock } from '../../mocks/authRepositoryMock.js';
 import { IdentityProviderMock } from '../../mocks/identityProviderMock.js';
-import type { AccountResponse } from '@textyly/crossly-client-auth-contracts';
+import type { ClientResponse } from '@textyly/crossly-client-auth-contracts';
 import { StorageUnavailable } from '../../../src/errors/storageUnavailable.js';
 import { healthAnswers, sessionErrors } from '../../../src/controllers/consts.js';
 
@@ -34,8 +35,8 @@ describe('auth API', () => {
         return browser.post(`${authPath}/login`);
     }
 
-    async function sessionOf(browser: Agent): Promise<AccountResponse> {
-        const answer = await browser.get(`${authPath}/account`);
+    async function sessionOf(browser: Agent): Promise<ClientResponse> {
+        const answer = await browser.get(`${authPath}/client`);
 
         return answer.body;
     }
@@ -139,16 +140,28 @@ describe('auth API', () => {
         expect(unknown.body).to.deep.equal(sessionErrors.invalid);
     });
 
+    it('answers 500 on /me for an account of a provider it has no kind for', async () => {
+        const browser = request.agent(app);
+        await visit(browser);
+        const [session] = repository.sessions.values();
+        repository.identities.set('other:subject', { clientId: session.clientId, provider: 'other' });
+
+        const answer = await browser.get(`${authPath}/me`);
+
+        expect(answer.status).to.equal(500);
+        expect(answer.body).to.deep.equal(errorAnswers.internal);
+    });
+
     it('answers 401 without a session or with an unknown one', async () => {
-        const without = await request(app).get(`${authPath}/account`);
-        const unknown = await request(app).get(`${authPath}/account`).set('Cookie', `${sessionCookie}=made-up`);
+        const without = await request(app).get(`${authPath}/client`);
+        const unknown = await request(app).get(`${authPath}/client`).set('Cookie', `${sessionCookie}=made-up`);
 
         expect(without.status).to.equal(401);
         expect(unknown.status).to.equal(401);
     });
 
     it('never lets an answer be cached', async () => {
-        const response = await request(app).get(`${authPath}/account`);
+        const response = await request(app).get(`${authPath}/client`);
 
         expect(response.headers['cache-control']).to.equal('no-store');
     });
@@ -260,7 +273,7 @@ describe('auth API', () => {
         const guest = await sessionOf(browser);
 
         const logout = await browser.post(`${authPath}/logout`);
-        const unknown = await browser.get(`${authPath}/account`);
+        const unknown = await browser.get(`${authPath}/client`);
         const next = await visit(browser);
 
         const after = await sessionOf(browser);

@@ -100,10 +100,10 @@ jobs:
 
           guest=$(curl -fsS -c "$cookies" -X POST "$one/login")
           echo "$guest" | grep -q '"account":"guest"'
-          owner=$(curl -fsS -b "$cookies" "$two/account")
+          owner=$(curl -fsS -b "$cookies" "$two/client")
           echo "$owner" | grep -q '"clientId":"'
           test "$(status -b "$cookies" -c "$cookies" -X POST "$two/login")" = 200
-          test "$(status "$two/account")" = 401
+          test "$(status "$two/client")" = 401
           test "$(status "$one/login/google")" = 503
           test "$(status -X POST -H 'Origin: https://evil.example' "$one/login")" = 403
           test "$(status -X POST -H 'Origin: http://crossly.localhost' "$one/login")" = 201
@@ -114,10 +114,10 @@ jobs:
           docker stop postgres
           for _ in $(seq 1 20); do test "$(ready)" = 503 && break; sleep 1; done
           test "$(ready)" = 503
-          test "$(status -b "$cookies" "$one/account")" = 503
+          test "$(status -b "$cookies" "$one/client")" = 503
           docker start postgres
           for _ in $(seq 1 60); do test "$(ready)" = 200 && break; sleep 1; done
-          test "$(curl -fsS -b "$cookies" "$one/account")" = "$owner"
+          test "$(curl -fsS -b "$cookies" "$one/client")" = "$owner"
           test "$(docker inspect -f '{{.RestartCount}}' one)" = "$restarts"
 
           docker stop one
