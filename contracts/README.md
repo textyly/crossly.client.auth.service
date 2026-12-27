@@ -9,7 +9,7 @@ npm install @textyly/crossly-client-auth-contracts
 ```
 
 ```ts
-import type { MeResponse, SessionResponse } from '@textyly/crossly-client-auth-contracts';
+import type { SessionResponse } from '@textyly/crossly-client-auth-contracts';
 ```
 
 The package is only types. It adds nothing at runtime.

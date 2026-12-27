@@ -41,26 +41,24 @@ describe('auth with a real database', () => {
 
     it('takes a guest to an account, a second device and out again', async () => {
         const laptop = request.agent(app);
-        await laptop.post('/api/v1/auth/session');
+        await laptop.post('/api/v1/auth/login');
         await signIn(laptop, 'maria');
-        const owner = await laptop.get('/api/v1/auth/validate');
+        const owner = await laptop.get('/api/v1/auth/account');
         const phone = request.agent(app);
-        await phone.post('/api/v1/auth/session');
-        const guest = await phone.get('/api/v1/auth/validate');
+        await phone.post('/api/v1/auth/login');
+        const guest = await phone.get('/api/v1/auth/account');
 
         const location = await signIn(phone, 'maria');
-        const confirmed = await phone.post('/api/v1/auth/login/confirm');
-        const switched = await phone.get('/api/v1/auth/validate');
+        const switched = await phone.get('/api/v1/auth/account');
         await phone.post('/api/v1/auth/logout');
-        const after = await phone.post('/api/v1/auth/session');
-        const next = await phone.get('/api/v1/auth/validate');
-        const still = await laptop.get('/api/v1/auth/validate');
+        const after = await phone.post('/api/v1/auth/login');
+        const next = await phone.get('/api/v1/auth/account');
+        const still = await laptop.get('/api/v1/auth/account');
 
-        expect(location).to.equal(`${publicUrl.href}?signIn=confirm`);
-        expect(confirmed.body).to.deep.equal({ guest: false });
-        expect(switched.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
+        expect(location).to.equal(`${publicUrl.href}?signIn=ok`);
+        expect(switched.body).to.deep.equal({ clientId: owner.body.clientId });
         expect(after.status).to.equal(201);
         expect(next.body.clientId).not.to.equal(guest.body.clientId);
-        expect(still.body).to.deep.equal({ clientId: owner.body.clientId, guest: false });
+        expect(still.body).to.deep.equal({ clientId: owner.body.clientId });
     });
 });

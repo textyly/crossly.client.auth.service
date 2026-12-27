@@ -2,14 +2,21 @@ export const pingDatabase = 'SELECT 1';
 
 export const insertClient = 'INSERT INTO clients (client_id) VALUES ($1)';
 
-export const selectSession = `SELECT s.client_id, s.expires_at, i.client_id IS NULL AS guest, i.email
+export const selectSession = `SELECT s.client_id, s.expires_at, i.provider, i.email
 FROM sessions s
 LEFT JOIN identities i ON i.client_id = s.client_id
 WHERE s.id_hash = $1 AND s.expires_at > now()`;
 
 export const insertSession = 'INSERT INTO sessions (id_hash, client_id, expires_at) VALUES ($1, $2, $3)';
 
-export const extendSession = 'UPDATE sessions SET expires_at = $2 WHERE id_hash = $1';
+export const extendSession = `WITH s AS (
+    UPDATE sessions SET expires_at = $2
+    WHERE id_hash = $1 AND expires_at > now()
+    RETURNING client_id, expires_at
+)
+SELECT s.client_id, s.expires_at, i.provider, i.email
+FROM s
+LEFT JOIN identities i ON i.client_id = s.client_id`;
 
 export const deleteSession = 'DELETE FROM sessions WHERE id_hash = $1';
 

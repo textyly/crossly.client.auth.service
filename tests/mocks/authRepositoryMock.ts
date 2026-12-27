@@ -1,9 +1,15 @@
-import type { IAuthRepository, Identity, NewSession, NewSignIn, Session } from '../../src/repository/types.js';
+import type { IAuthRepository, Identity, NewSignIn, Session } from '../../src/repository/types.js';
+
+type StoredSession = {
+    idHash: Buffer;
+    clientId: string;
+    expiresAt: Date;
+};
 
 export class AuthRepositoryMock implements IAuthRepository {
     public readonly clients = new Set<string>();
-    public readonly sessions = new Map<string, NewSession>();
-    public readonly identities = new Map<string, { clientId: string; email?: string }>();
+    public readonly sessions = new Map<string, StoredSession>();
+    public readonly identities = new Map<string, { clientId: string; provider: string; email?: string }>();
     public readonly signIns = new Map<string, NewSignIn>();
     public failure?: Error;
     public isReady = true;
@@ -22,16 +28,23 @@ export class AuthRepositoryMock implements IAuthRepository {
         const identity = this.identityOf(session.clientId);
         const { clientId, expiresAt } = session;
 
-        return { clientId, expiresAt, guest: !identity, email: identity?.email };
+        return { clientId, expiresAt, guest: !identity, provider: identity?.provider, email: identity?.email };
     }
 
-    public async createSession(session: NewSession): Promise<void> {
-        this.sessions.set(session.idHash.toString('hex'), { ...session });
+    public async createSession(idHash: Buffer, clientId: string, expiresAt: Date): Promise<void> {
+        this.sessions.set(idHash.toString('hex'), { idHash, clientId, expiresAt });
     }
 
-    public async extendSession(idHash: Buffer, expiresAt: Date): Promise<void> {
-        const session = this.sessions.get(idHash.toString('hex')) as NewSession;
-        session.expiresAt = expiresAt;
+    public async extendSession(idHash: Buffer, expiresAt: Date): Promise<Session | undefined> {
+        const found = await this.findSession(idHash);
+        if (found) {
+            const stored = this.sessions.get(idHash.toString('hex')) as StoredSession;
+            stored.expiresAt = expiresAt;
+
+            return { ...found, expiresAt };
+        } else {
+            return undefined;
+        }
     }
 
     public async deleteSession(idHash: Buffer): Promise<void> {
@@ -43,7 +56,7 @@ export class AuthRepositoryMock implements IAuthRepository {
     }
 
     public async createIdentity(clientId: string, identity: Identity): Promise<void> {
-        const stored = { clientId, email: identity.email };
+        const stored = { clientId, provider: identity.provider, email: identity.email };
         this.identities.set(this.keyOf(identity), stored);
     }
 
@@ -75,7 +88,7 @@ export class AuthRepositoryMock implements IAuthRepository {
         return this.isReady;
     }
 
-    private identityOf(clientId: string): { email?: string } | undefined {
+    private identityOf(clientId: string): { provider: string; email?: string } | undefined {
         return [...this.identities.values()].find((identity) => identity.clientId === clientId);
     }
 

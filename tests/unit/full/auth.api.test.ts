@@ -1,14 +1,14 @@
 import { expect } from 'chai';
 import request from 'supertest';
 import { createApp } from '../../../src/createApp.js';
+import { authPath, sessionCookie } from './consts.js';
 import { ConsoleMock } from '../../mocks/consoleMock.js';
 import { dayMs, foreignOrigin, publicUrl } from '../../consts.js';
-import { healthAnswers } from '../../../src/controllers/consts.js';
-import { authPath, pendingCookie, sessionCookie } from './consts.js';
 import { AuthRepositoryMock } from '../../mocks/authRepositoryMock.js';
 import { IdentityProviderMock } from '../../mocks/identityProviderMock.js';
-import type { ValidateResponse } from '@textyly/crossly-client-auth-contracts';
+import type { AccountResponse } from '@textyly/crossly-client-auth-contracts';
 import { StorageUnavailable } from '../../../src/errors/storageUnavailable.js';
+import { healthAnswers, sessionErrors } from '../../../src/controllers/consts.js';
 
 type Agent = ReturnType<typeof request.agent>;
 
@@ -31,11 +31,11 @@ describe('auth API', () => {
     });
 
     function visit(browser: Agent) {
-        return browser.post(`${authPath}/session`);
+        return browser.post(`${authPath}/login`);
     }
 
-    async function sessionOf(browser: Agent): Promise<ValidateResponse> {
-        const answer = await browser.get(`${authPath}/validate`);
+    async function sessionOf(browser: Agent): Promise<AccountResponse> {
+        const answer = await browser.get(`${authPath}/account`);
 
         return answer.body;
     }
@@ -76,11 +76,11 @@ describe('auth API', () => {
     });
 
     it('makes a new visitor a guest, with a cookie that scripts cannot read', async () => {
-        const response = await request(app).post(`${authPath}/session`);
+        const response = await request(app).post(`${authPath}/login`);
 
         const cookie = (response.headers['set-cookie'] as unknown as string[])[0];
         expect(response.status).to.equal(201);
-        expect(response.body).to.deep.equal({ guest: true });
+        expect(response.body).to.deep.equal({ account: 'guest' });
         expect(cookie).to.include('HttpOnly').and.include('SameSite=Lax').and.include('Path=/');
     });
 
@@ -97,7 +97,7 @@ describe('auth API', () => {
     });
 
     it('makes a new guest for a session it does not know', async () => {
-        const response = await request(app).post(`${authPath}/session`).set('Cookie', `${sessionCookie}=made-up`);
+        const response = await request(app).post(`${authPath}/login`).set('Cookie', `${sessionCookie}=made-up`);
 
         expect(response.status).to.equal(201);
         expect(cookieFrom(response, sessionCookie)).not.to.include('made-up');
@@ -109,34 +109,58 @@ describe('auth API', () => {
 
         const answer = await sessionOf(browser);
 
-        expect(answer.guest).to.equal(true);
+        expect(answer).to.have.all.keys('clientId');
         expect(answer.clientId).to.be.a('string');
     });
 
-    it('answers 401 without a session or with an unknown one', async () => {
-        const without = await request(app).get(`${authPath}/validate`);
+    it('tells who the visitor is without extending the session', async () => {
+        const browser = request.agent(app);
+        await visit(browser);
+        const stored = [...repository.sessions.values()][0];
+        const expiresAt = new Date(Date.now() + dayMs);
+        stored.expiresAt = expiresAt;
+
+        const guest = await browser.get(`${authPath}/me`);
+        await signIn(browser, 'maria');
+        const account = await browser.get(`${authPath}/me`);
+        const without = await request(app).get(`${authPath}/me`);
+
+        expect(guest.body).to.deep.equal({ account: 'guest' });
+        expect(stored.expiresAt).to.equal(expiresAt);
+        expect(account.body).to.deep.equal({ account: 'google', email: 'maria@example.test' });
+        expect(without.status).to.equal(401);
+        expect(without.body).to.deep.equal(sessionErrors.missing);
+    });
+
+    it('answers 401 on /me for an unknown session', async () => {
         const unknown = await request(app).get(`${authPath}/me`).set('Cookie', `${sessionCookie}=made-up`);
+
+        expect(unknown.status).to.equal(401);
+        expect(unknown.body).to.deep.equal(sessionErrors.invalid);
+    });
+
+    it('answers 401 without a session or with an unknown one', async () => {
+        const without = await request(app).get(`${authPath}/account`);
+        const unknown = await request(app).get(`${authPath}/account`).set('Cookie', `${sessionCookie}=made-up`);
 
         expect(without.status).to.equal(401);
         expect(unknown.status).to.equal(401);
     });
 
     it('never lets an answer be cached', async () => {
-        const response = await request(app).get(`${authPath}/me`);
+        const response = await request(app).get(`${authPath}/account`);
 
         expect(response.headers['cache-control']).to.equal('no-store');
     });
 
     it('refuses changes asked for by another site', async () => {
-        const foreign = await request(app).post(`${authPath}/session`).set('Origin', foreignOrigin);
-        const own = await request(app).post(`${authPath}/session`).set('Origin', publicUrl.origin);
+        const foreign = await request(app).post(`${authPath}/login`).set('Origin', foreignOrigin);
+        const own = await request(app).post(`${authPath}/login`).set('Origin', publicUrl.origin);
         const leaving = await request(app).post(`${authPath}/logout`).set('Origin', foreignOrigin);
-        const confirming = await request(app).post(`${authPath}/login/confirm`).set('Origin', foreignOrigin);
 
         expect(foreign.status).to.equal(403);
         expect(own.status).to.equal(201);
         expect(leaving.status).to.equal(403);
-        expect(confirming.status).to.equal(403);
     });
 
     it('keeps the client id when a guest signs in for the first time', async () => {
@@ -147,14 +171,13 @@ describe('auth API', () => {
         const location = await signIn(browser, 'maria');
 
         const account = await sessionOf(browser);
-        const me = await browser.get(`${authPath}/me`);
-        const expected = { guest: false, email: 'maria@example.test' };
+        const signedIn = await visit(browser);
         expect(location).to.equal(outcome('ok'));
-        expect(me.body).to.deep.equal(expected);
+        expect(signedIn.body).to.deep.equal({ account: 'google', email: 'maria@example.test' });
         expect(account.clientId).to.equal(guest.clientId);
     });
 
-    it('asks before switching to an existing account, then switches', async () => {
+    it('switches a guest to an existing account', async () => {
         const laptop = request.agent(app);
         await visit(laptop);
         await signIn(laptop, 'maria');
@@ -164,47 +187,13 @@ describe('auth API', () => {
         const guest = await sessionOf(phone);
 
         const location = await signIn(phone, 'maria');
-        const before = await sessionOf(phone);
-        const confirmed = await phone.post(`${authPath}/login/confirm`);
+
         const after = await sessionOf(phone);
-        const again = await phone.post(`${authPath}/login/confirm`);
-
-        expect(location).to.equal(outcome('confirm'));
-        expect(before).to.deep.equal(guest);
-        expect(confirmed.body).to.deep.equal({ guest: false });
-        expect(after).to.deep.equal({ clientId: owner.clientId, guest: false });
-        expect(again.status).to.equal(409);
-    });
-
-    it('accepts a waiting sign-in only once, even from a copied cookie', async () => {
-        const laptop = request.agent(app);
-        await signIn(laptop, 'maria');
-        const phone = request.agent(app);
-        await visit(phone);
-        const start = await phone.get(`${authPath}/login/google`);
-        const state = new URL(start.headers.location).searchParams.get('state');
-        const back = await phone.get(`${authPath}/callback/google?code=maria&state=${state}`);
-        const copied = cookieFrom(back, pendingCookie);
-        await phone.post(`${authPath}/login/confirm`);
-
-        const replayed = await request(app).post(`${authPath}/login/confirm`).set('Cookie', copied);
-
-        expect(replayed.status).to.equal(409);
-    });
-
-    it('lets a waiting sign-in expire', async () => {
-        const laptop = request.agent(app);
-        await signIn(laptop, 'maria');
-        const phone = request.agent(app);
-        await visit(phone);
-        await signIn(phone, 'maria');
-        for (const signInNote of repository.signIns.values()) {
-            signInNote.expiresAt = new Date(Date.now() - dayMs);
-        }
-
-        const confirmed = await phone.post(`${authPath}/login/confirm`);
-
-        expect(confirmed.status).to.equal(409);
+        const signedIn = await visit(phone);
+        expect(location).to.equal(outcome('ok'));
+        expect(after.clientId).to.equal(owner.clientId);
+        expect(after.clientId).not.to.equal(guest.clientId);
+        expect(signedIn.body).to.deep.equal({ account: 'google', email: 'maria@example.test' });
     });
 
     it('does not sign in again while signed in', async () => {
@@ -240,7 +229,7 @@ describe('auth API', () => {
         const guestsOnly = createApp(repository, { publicUrl });
 
         const login = await request(guestsOnly).get(`${authPath}/login/google`);
-        const guest = await request(guestsOnly).post(`${authPath}/session`);
+        const guest = await request(guestsOnly).post(`${authPath}/login`);
 
         expect(login.status).to.equal(503);
         expect(guest.status).to.equal(201);
@@ -251,36 +240,40 @@ describe('auth API', () => {
         await visit(browser);
         const start = await sessionOf(browser);
         const location = await signIn(browser, 'maria');
-        const signedIn = await browser.post(`${authPath}/session`);
+        const signedIn = await browser.post(`${authPath}/login`);
 
         const logout = await browser.post(`${authPath}/logout`);
         const after = await visit(browser);
         const next = await sessionOf(browser);
 
         expect(location).to.equal(outcome('ok'));
-        expect(signedIn.body.guest).to.equal(false);
+        expect(signedIn.body.account).to.equal('google');
         expect(logout.status).to.equal(204);
         expect(after.status).to.equal(201);
         expect(next.clientId).not.to.equal(start.clientId);
         expect(repository.sessions.size).to.equal(1);
     });
 
-    it('keeps a guest who signs out', async () => {
+    it('ends the session of a guest who signs out', async () => {
         const browser = request.agent(app);
         await visit(browser);
         const guest = await sessionOf(browser);
 
-        await browser.post(`${authPath}/logout`);
+        const logout = await browser.post(`${authPath}/logout`);
+        const unknown = await browser.get(`${authPath}/account`);
+        const next = await visit(browser);
 
-        await visit(browser);
         const after = await sessionOf(browser);
-        expect(after).to.deep.equal(guest);
+        expect(logout.status).to.equal(204);
+        expect(unknown.status).to.equal(401);
+        expect(next.status).to.equal(201);
+        expect(after.clientId).not.to.equal(guest.clientId);
     });
 
     it('answers 503 when the database cannot be used', async () => {
         repository.failure = new StorageUnavailable('connection refused');
 
-        const response = await request(app).post(`${authPath}/session`);
+        const response = await request(app).post(`${authPath}/login`);
 
         expect(response.status).to.equal(503);
     });
