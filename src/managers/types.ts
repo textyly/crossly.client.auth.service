@@ -1,27 +1,28 @@
 import type { IssuedSession } from '../sessions/types.js';
 import type { Identity, Session } from '../repository/types.js';
 
-export type Refreshed = {
-    session: Session;
+export type SessionAnswer = {
+    sessionId: string;
     expiresAt: Date;
+    guest: boolean;
+    provider?: string;
+    email?: string;
+    created: boolean;
 };
 
 export type SignInRequest = {
     identity: Identity;
     sessionId?: string;
-    confirmed: boolean;
 };
 
 export type SignInResult =
     | { outcome: 'ok'; session: IssuedSession }
-    | { outcome: 'confirm' }
     | { outcome: 'already' };
 
 export interface ISessionManager {
-    find(sessionId: string): Promise<Session | undefined>;
-    createGuest(): Promise<IssuedSession>;
-    refresh(sessionId: string): Promise<Refreshed | undefined>;
-    signOut(sessionId: string): Promise<boolean>;
+    findSession(sessionId: string): Promise<Session | undefined>;
+    createGuestOrRefreshSession(sessionId?: string): Promise<SessionAnswer>;
+    removeSession(sessionId: string): Promise<void>;
 }
 
 export interface ISignInManager {

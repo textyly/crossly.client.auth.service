@@ -9,7 +9,7 @@ export class SignInManager implements ISignInManager {
     public constructor(private readonly repository: IAuthRepository) {}
 
     public async signIn(request: SignInRequest): Promise<SignInResult> {
-        const { identity, sessionId, confirmed } = request;
+        const { identity, sessionId } = request;
         const previousHash = sessionId ? hashSecretId(sessionId) : undefined;
 
         return this.repository.transaction(async (repository): Promise<SignInResult> => {
@@ -19,10 +19,6 @@ export class SignInManager implements ISignInManager {
             }
 
             const existing = await repository.findAccount(identity);
-            if (existing && current && !confirmed) {
-                return { outcome: 'confirm' };
-            }
-
             const promoted = existing ? undefined : current?.clientId;
             const clientId = existing ?? promoted ?? randomUUID();
             if (existing) {
@@ -50,8 +46,7 @@ export class SignInManager implements ISignInManager {
         const sessionId = createSecretId();
         const idHash = hashSecretId(sessionId);
         const expiresAt = new Date(Date.now() + sessionLifetimeMs);
-        const session = { idHash, clientId, expiresAt };
-        await repository.createSession(session);
+        await repository.createSession(idHash, clientId, expiresAt);
 
         return { sessionId, clientId, expiresAt };
     }

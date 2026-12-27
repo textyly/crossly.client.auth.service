@@ -8,13 +8,8 @@ export type Session = {
     clientId: string;
     expiresAt: Date;
     guest: boolean;
+    provider?: string;
     email?: string;
-};
-
-export type NewSession = {
-    idHash: Buffer;
-    clientId: string;
-    expiresAt: Date;
 };
 
 export type NewSignIn = {
@@ -31,7 +26,7 @@ export type SignInRow<Content> = {
 export type SessionRow = {
     client_id: string;
     expires_at: Date;
-    guest: boolean;
+    provider: string | null;
     email: string | null;
 };
 
@@ -42,8 +37,8 @@ export type ClientRow = {
 export interface IAuthRepository {
     createClient(clientId: string): Promise<void>;
     findSession(idHash: Buffer): Promise<Session | undefined>;
-    createSession(session: NewSession): Promise<void>;
-    extendSession(idHash: Buffer, expiresAt: Date): Promise<void>;
+    createSession(idHash: Buffer, clientId: string, expiresAt: Date): Promise<void>;
+    extendSession(idHash: Buffer, expiresAt: Date): Promise<Session | undefined>;
     deleteSession(idHash: Buffer): Promise<void>;
     findAccount(identity: Identity): Promise<string | undefined>;
     createIdentity(clientId: string, identity: Identity): Promise<void>;

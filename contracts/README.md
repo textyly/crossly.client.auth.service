@@ -9,10 +9,17 @@ npm install @textyly/crossly-client-auth-contracts
 ```
 
 ```ts
-import type { MeResponse, SessionResponse } from '@textyly/crossly-client-auth-contracts';
+import type { SessionResponse } from '@textyly/crossly-client-auth-contracts';
 ```
 
 The package is only types. It adds nothing at runtime.
+
+## What each type is for
+
+| Type | Answered by | Who reads it |
+|---|---|---|
+| `SessionResponse` | `POST /login`, `GET /me` | the editor: which account this browser is using |
+| `AccountResponse` | `GET /account` | the other services, which keep their data by client ID. It never goes to a browser |
 
 ## Change
 
@@ -23,5 +30,5 @@ Merging publishes it. Do not publish by hand. Source and API: [crossly.client.au
 
 ## Rules for this folder
 
-- Only what a client needs: no identifiers the service already knows, and one type per thing.
+- Only what a client needs, and one type per thing. The client ID appears only in what the other services read, never in what the browser reads.
 - No runtime code and no dependencies.

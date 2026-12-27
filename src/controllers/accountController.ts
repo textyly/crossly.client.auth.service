@@ -1,29 +1,42 @@
 import * as consts from './consts.js';
 import { randomBytes } from 'node:crypto';
-import type { ISignInManager } from '../managers/types.js';
+import type { IPublicAccountController } from './types.js';
 import type { IIdentityProvider } from '../signin/types.js';
 import type { SignInStore } from '../signin/signInStore.js';
 import type { SessionCookies } from '../sessions/sessionCookies.js';
+import type { ISessionManager, ISignInManager } from '../managers/types.js';
 import type { SessionResponse } from '@textyly/crossly-client-auth-contracts';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 
-export class SignInController {
+export class AccountController implements IPublicAccountController {
     public readonly router: Router = Router();
 
     public constructor(
-        private readonly manager: ISignInManager,
+        private readonly sessionManager: ISessionManager,
+        private readonly signInManager: ISignInManager,
         private readonly cookies: SessionCookies,
         private readonly signIns: SignInStore,
         private readonly publicUrl: URL,
         sameOrigin: RequestHandler,
         private readonly provider?: IIdentityProvider,
     ) {
-        this.router.get(consts.loginRoute, this.login.bind(this));
-        this.router.get(consts.callbackRoute, this.callback.bind(this));
-        this.router.post('/login/confirm', sameOrigin, this.confirm.bind(this));
+        this.router.post('/login', sameOrigin, this.login.bind(this));
+        this.router.get('/login/google', this.loginWithProvider.bind(this));
+        this.router.get('/callback/google', this.callback.bind(this));
+        this.router.post('/logout', sameOrigin, this.logout.bind(this));
+        this.router.get('/me', this.me.bind(this));
     }
 
-    private async login(_req: Request, res: Response): Promise<void> {
+    public async login(req: Request, res: Response): Promise<void> {
+        const sessionId = this.cookies.read(req);
+        const session = await this.sessionManager.createGuestOrRefreshSession(sessionId);
+        this.cookies.write(res, session.sessionId, session.expiresAt);
+
+        const answer = this.toResponse(session);
+        res.status(session.created ? 201 : 200).json(answer);
+    }
+
+    public async loginWithProvider(_req: Request, res: Response): Promise<void> {
         if (!this.provider) {
             res.status(503).json(consts.signInNotConfigured);
             return;
@@ -42,12 +55,11 @@ export class SignInController {
             return;
         }
 
-        this.signIns.forgetIdentity(res);
         await this.signIns.rememberAttempt(res, attempt);
         res.redirect(url);
     }
 
-    private async callback(req: Request, res: Response): Promise<void> {
+    public async callback(req: Request, res: Response): Promise<void> {
         const attempt = await this.signIns.takeAttempt(req, res);
         if (!this.provider || !attempt) {
             console.error('sign-in failed: there is no sign-in in progress for this browser');
@@ -59,14 +71,11 @@ export class SignInController {
             const query = new URL(req.originalUrl, this.publicUrl).search;
             const identity = await this.provider.identify(query, attempt);
             const sessionId = this.cookies.read(req);
-            const request = { identity, sessionId, confirmed: false };
+            const request = { identity, sessionId };
 
-            const result = await this.manager.signIn(request);
+            const result = await this.signInManager.signIn(request);
             if (result.outcome === 'ok') {
                 this.cookies.write(res, result.session.sessionId, result.session.expiresAt);
-            }
-            if (result.outcome === 'confirm') {
-                await this.signIns.rememberIdentity(res, identity);
             }
             this.returnToSite(res, result.outcome);
         } catch (error) {
@@ -75,24 +84,34 @@ export class SignInController {
         }
     }
 
-    private async confirm(req: Request, res: Response): Promise<void> {
-        const identity = await this.signIns.takeIdentity(req, res);
-        if (!identity) {
-            res.status(409).json(consts.noSignInWaiting);
-            return;
-        }
-
+    public async logout(req: Request, res: Response): Promise<void> {
         const sessionId = this.cookies.read(req);
-        const request = { identity, sessionId, confirmed: true };
-        const result = await this.manager.signIn(request);
-        if (result.outcome !== 'ok') {
-            res.status(409).json(consts.alreadySignedIn);
-            return;
+        if (sessionId) {
+            await this.sessionManager.removeSession(sessionId);
         }
-        this.cookies.write(res, result.session.sessionId, result.session.expiresAt);
+        this.cookies.clear(res);
 
-        const answer: SessionResponse = { guest: false };
-        res.json(answer);
+        res.status(204).end();
+    }
+
+    public async me(req: Request, res: Response): Promise<void> {
+        const sessionId = this.cookies.read(req);
+        if (!sessionId) {
+            res.status(401).json(consts.sessionErrors.missing);
+        } else {
+            const session = await this.sessionManager.findSession(sessionId);
+            if (!session) {
+                res.status(401).json(consts.sessionErrors.invalid);
+            } else {
+                const answer = this.toResponse(session);
+                res.json(answer);
+            }
+        }
+    }
+
+    private toResponse(session: { provider?: string; email?: string }): SessionResponse {
+        const account = session.provider ?? 'guest';
+        return { account, email: session.email };
     }
 
     private returnToSite(res: Response, outcome: string): void {

@@ -1,12 +1,8 @@
 export interface SessionResponse {
-    guest: boolean;
-}
-
-export interface MeResponse {
-    guest: boolean;
+    account: string;
     email?: string;
 }
 
-export interface ValidateResponse extends SessionResponse {
+export interface AccountResponse {
     clientId: string;
 }

@@ -1,7 +1,7 @@
 import * as queries from './queries.js';
 import type { IDatabase, IQueryRunner } from '../db/types.js';
 import { StorageUnavailable } from '../errors/storageUnavailable.js';
-import type { ClientRow, IAuthRepository, Identity, NewSession, NewSignIn, Session, SessionRow, SignInRow } from './types.js';
+import type { ClientRow, IAuthRepository, Identity, NewSignIn, Session, SessionRow, SignInRow } from './types.js';
 
 export class PostgresAuthRepository implements IAuthRepository {
     public constructor(
@@ -19,22 +19,20 @@ export class PostgresAuthRepository implements IAuthRepository {
         const { rows } = await this.runner.query<SessionRow>(queries.selectSession, values);
         const row = rows[0];
 
-        return row && {
-            clientId: row.client_id,
-            expiresAt: row.expires_at,
-            guest: row.guest,
-            email: row.email ?? undefined,
-        };
+        return row && this.toSession(row);
     }
 
-    public async createSession(session: NewSession): Promise<void> {
-        const values = [session.idHash, session.clientId, session.expiresAt];
+    public async createSession(idHash: Buffer, clientId: string, expiresAt: Date): Promise<void> {
+        const values = [idHash, clientId, expiresAt];
         await this.runner.query(queries.insertSession, values);
     }
 
-    public async extendSession(idHash: Buffer, expiresAt: Date): Promise<void> {
+    public async extendSession(idHash: Buffer, expiresAt: Date): Promise<Session | undefined> {
         const values = [idHash, expiresAt];
-        await this.runner.query(queries.extendSession, values);
+        const { rows } = await this.runner.query<SessionRow>(queries.extendSession, values);
+        const row = rows[0];
+
+        return row && this.toSession(row);
     }
 
     public async deleteSession(idHash: Buffer): Promise<void> {
@@ -91,5 +89,15 @@ export class PostgresAuthRepository implements IAuthRepository {
 
             return false;
         }
+    }
+
+    private toSession(row: SessionRow): Session {
+        return {
+            clientId: row.client_id,
+            expiresAt: row.expires_at,
+            guest: row.provider === null,
+            provider: row.provider ?? undefined,
+            email: row.email ?? undefined,
+        };
     }
 }

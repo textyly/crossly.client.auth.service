@@ -35,7 +35,7 @@ describe('PostgresAuthRepository', () => {
         const clientId = randomUUID();
         const idHash = hashSecretId(secretId);
         await repository.createClient(clientId);
-        await repository.createSession({ idHash, clientId, expiresAt });
+        await repository.createSession(idHash, clientId, expiresAt);
 
         return clientId;
     }
@@ -58,7 +58,7 @@ describe('PostgresAuthRepository', () => {
 
         const session = await repository.findSession(hashSecretId('live'));
         const account = await repository.findAccount(maria);
-        expect(session).to.deep.include({ guest: false, email: maria.email });
+        expect(session).to.deep.include({ guest: false, provider: maria.provider, email: maria.email });
         expect(account).to.equal(clientId);
     });
 
@@ -84,6 +84,42 @@ describe('PostgresAuthRepository', () => {
 
         expect(extended?.expiresAt.getTime()).to.equal(later.getTime());
         expect(deleted).to.equal(undefined);
+    });
+
+    it('extends only a live session and says who it belongs to', async () => {
+        const clientId = await newSession('live', inDays(1));
+        await newSession('old', inDays(-1));
+        await repository.createIdentity(clientId, maria);
+        const later = inDays(30);
+
+        const live = await repository.extendSession(hashSecretId('live'), later);
+        const old = await repository.extendSession(hashSecretId('old'), later);
+        const unknown = await repository.extendSession(hashSecretId('unknown'), later);
+
+        expect(live).to.deep.include({ clientId, guest: false, provider: maria.provider, email: maria.email });
+        expect(live?.expiresAt.getTime()).to.equal(later.getTime());
+        expect(old).to.equal(undefined);
+        expect(unknown).to.equal(undefined);
+        expect(await repository.findSession(hashSecretId('old'))).to.equal(undefined);
+    });
+
+    it('keeps no client when its session cannot be created', async () => {
+        await newSession('taken', inDays(1));
+        const before = await database.query<{ count: number }>(queries.countClients);
+        const clientId = randomUUID();
+        const idHash = hashSecretId('taken');
+        const expiresAt = inDays(1);
+
+        const failure = await repository
+            .transaction(async (inside) => {
+                await inside.createClient(clientId);
+                await inside.createSession(idHash, clientId, expiresAt);
+            })
+            .catch((error: unknown) => error);
+
+        const after = await database.query<{ count: number }>(queries.countClients);
+        expect(failure).to.be.instanceOf(Error);
+        expect(after.rows[0].count).to.equal(before.rows[0].count);
     });
 
     it('gives a waiting sign-in out once, and only for its kind', async () => {
