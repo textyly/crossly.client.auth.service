@@ -99,7 +99,7 @@ jobs:
           cookies=$(mktemp)
 
           guest=$(curl -fsS -c "$cookies" -X POST "$one/login")
-          echo "$guest" | grep -q '"guest":true'
+          echo "$guest" | grep -q '"account":"guest"'
           owner=$(curl -fsS -b "$cookies" "$two/account")
           echo "$owner" | grep -q '"clientId":"'
           test "$(status -b "$cookies" -c "$cookies" -X POST "$two/login")" = 200

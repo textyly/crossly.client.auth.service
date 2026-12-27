@@ -28,7 +28,7 @@ The callback returns the browser to the site with `?signIn=` and one of:
 
 | Status | When |
 |---|---|
-| 401 | there is no session cookie, or the session is not valid |
+| 401 | `/me` or `/account` is asked without a session cookie, or with one that is not valid |
 | 403 | a change asked for by another site |
 | 503 | the database cannot be used, or sign-in is not configured |
 | 500 | something unexpected failed |
