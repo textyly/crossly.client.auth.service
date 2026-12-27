@@ -12,6 +12,6 @@ export interface IPublicAccountController {
     me(req: Request, res: Response): Promise<void>;
 }
 
-export interface IInternalValidationController {
+export interface IInternalClientController {
     getClientId(req: Request, res: Response): Promise<void>;
 }

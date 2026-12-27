@@ -12,8 +12,8 @@ import { SessionCookies } from './sessions/sessionCookies.js';
 import { SessionManager } from './managers/sessionManager.js';
 import { requireSameOrigin } from './security/requireSameOrigin.js';
 import { HealthController } from './controllers/healthController.js';
+import { ClientController } from './controllers/clientController.js';
 import { AccountController } from './controllers/accountController.js';
-import { ValidationController } from './controllers/validationController.js';
 
 export function createApp(repository: IAuthRepository, settings: AppSettings, provider?: IIdentityProvider): Express {
     const app = express();
@@ -35,8 +35,8 @@ export function createApp(repository: IAuthRepository, settings: AppSettings, pr
     const accountController = new AccountController(sessionManager, signInManager, cookies, signIns, publicUrl, sameOrigin, provider);
     app.use(authPath, accountController.router);
 
-    const validationController = new ValidationController(sessionManager, cookies);
-    app.use(authPath, validationController.router);
+    const clientController = new ClientController(sessionManager, cookies);
+    app.use(authPath, clientController.router);
     app.use(handleErrors);
 
     return app;

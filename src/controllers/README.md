@@ -12,11 +12,11 @@ Where each path is mounted is in [`../createApp.ts`](../createApp.ts); the contr
 | `POST /api/v1/auth/logout` | 204 | ends your session, a guest's too |
 | `GET /api/v1/auth/me` | 200 | the same answer as `login`; 401 when there is no valid session; reads only, the session is not extended |
 
-## Validation: `validationController.ts`
+## Client: `clientController.ts`
 
 | Request | Success | What it does |
 |---|---|---|
-| `GET /api/v1/auth/account` | 200 | tells another service which client the session belongs to, the only answer with the client ID; not routed from outside |
+| `GET /api/v1/auth/client` | 200 | tells another service which client the session belongs to, the only answer with the client ID; not routed from outside |
 
 The callback returns the browser to the site with `?signIn=` and one of:
 
@@ -28,7 +28,7 @@ The callback returns the browser to the site with `?signIn=` and one of:
 
 | Status | When |
 |---|---|
-| 401 | `/me` or `/account` is asked without a session cookie, or with one that is not valid |
+| 401 | `/me` or `/client` is asked without a session cookie, or with one that is not valid |
 | 403 | a change asked for by another site |
 | 503 | the database cannot be used, or sign-in is not configured |
 | 500 | something unexpected failed |
@@ -48,7 +48,7 @@ In PowerShell, with the service running:
 
 ```
 Invoke-RestMethod -Method Post http://localhost:5001/api/v1/auth/login -SessionVariable session
-Invoke-RestMethod http://localhost:5001/api/v1/auth/account -WebSession $session
+Invoke-RestMethod http://localhost:5001/api/v1/auth/client -WebSession $session
 ```
 
 ## Rules for this folder
